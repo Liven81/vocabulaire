@@ -11,6 +11,406 @@ const supabaseClient = window.supabase.createClient(
 let huidigeTaal = null;
 let huidigHoofdstuk = null;
 
+/* =========================
+   TALEN
+   ========================= */
+
+// Let op: de slug "engels" bevat in de database de Nederlandse
+// woorden en omschrijvingen van Mats. Die slug blijft daarom
+// intern bestaan, maar heet in de app "Nederlands". Het echte
+// Engels staat onder de nieuwe slug "engels-nieuw".
+const BASIS_TALEN = [
+    {
+        slug: "frans",
+        naam: "Frans",
+        icoon: "🇫🇷",
+        omschrijving: "Franse woordenschat",
+        veld1: "Nederlands",
+        veld2: "Frans",
+        richting1: "Nederlands → Frans",
+        richting2: "Frans → Nederlands",
+        antwoord1: "Frans",
+        antwoord2: "Nederlands",
+        instructie1: "Zeg dit hardop in het Frans:",
+        instructie2: "Zeg dit hardop in het Nederlands:",
+        spraak1: "fr-FR",
+        spraak2: "nl-BE"
+    },
+    {
+        slug: "engels",
+        naam: "Nederlands",
+        icoon: "🇧🇪",
+        omschrijving: "Woorden en omschrijvingen",
+        veld1: "Woord",
+        veld2: "Omschrijving",
+        richting1: "Woord → Omschrijving",
+        richting2: "Omschrijving → Woord",
+        antwoord1: "Omschrijving",
+        antwoord2: "Woord",
+        instructie1: "Zeg de omschrijving hardop:",
+        instructie2: "Zeg het woord hardop:",
+        spraak1: "nl-BE",
+        spraak2: "nl-BE"
+    },
+    {
+        slug: "engels-nieuw",
+        naam: "Engels",
+        icoon: "🇬🇧",
+        omschrijving: "Engelse woordenschat",
+        veld1: "Nederlands",
+        veld2: "Engels",
+        richting1: "Nederlands → Engels",
+        richting2: "Engels → Nederlands",
+        antwoord1: "Engels",
+        antwoord2: "Nederlands",
+        instructie1: "Zeg dit hardop in het Engels:",
+        instructie2: "Zeg dit hardop in het Nederlands:",
+        spraak1: "en-GB",
+        spraak2: "nl-BE"
+    }
+];
+
+let extraTalen = [];
+
+try {
+    extraTalen = JSON.parse(
+        localStorage.getItem("vocabulaireExtraTalen") || "[]"
+    );
+} catch (e) {
+    extraTalen = [];
+}
+
+function maakTaalInfo(slug, naam, spraak) {
+
+    return {
+        slug: slug,
+        naam: naam,
+        icoon: "🌍",
+        omschrijving: `${naam} woordenschat`,
+        veld1: "Nederlands",
+        veld2: naam,
+        richting1: `Nederlands → ${naam}`,
+        richting2: `${naam} → Nederlands`,
+        antwoord1: naam,
+        antwoord2: "Nederlands",
+        instructie1: `Zeg dit hardop in het ${naam}:`,
+        instructie2: "Zeg dit hardop in het Nederlands:",
+        spraak1: spraak,
+        spraak2: "nl-BE"
+    };
+
+}
+
+// Een extra taal zit gecodeerd in haar slug, bv.
+// "extra-duits-de-de". Zo herkent elk toestel de taal zodra
+// er een hoofdstuk in bestaat, zonder extra tabel.
+function taalInfo(slug) {
+
+    const basis =
+        BASIS_TALEN.find(t => t.slug === slug);
+
+    if (basis) {
+        return basis;
+    }
+
+    const extra =
+        extraTalen.find(t => t.slug === slug);
+
+    if (extra) {
+        return maakTaalInfo(
+            extra.slug,
+            extra.naam,
+            extra.spraak
+        );
+    }
+
+    if (slug && slug.startsWith("extra-")) {
+
+        const delen = slug.split("-");
+        const spraak =
+            delen.slice(-2).join("-").toLowerCase();
+        const naamSlug =
+            delen.slice(1, -2).join("-");
+        const naam = naamSlug
+            .split("-")
+            .map(w =>
+                w.charAt(0).toUpperCase() + w.slice(1)
+            )
+            .join(" ");
+
+        const spraakCode =
+            spraak.slice(0, 2) + "-" +
+            spraak.slice(3).toUpperCase();
+
+        return maakTaalInfo(slug, naam, spraakCode);
+
+    }
+
+    return maakTaalInfo(slug, slug, "nl-BE");
+
+}
+
+function huidigeTaalInfo() {
+    return taalInfo(huidigeTaal);
+}
+
+function alleTalen() {
+
+    const talen = [...BASIS_TALEN];
+
+    extraTalen.forEach(extra => {
+
+        if (!talen.some(t => t.slug === extra.slug)) {
+            talen.push(
+                maakTaalInfo(
+                    extra.slug,
+                    extra.naam,
+                    extra.spraak
+                )
+            );
+        }
+
+    });
+
+    return talen;
+
+}
+
+async function laadTalen() {
+
+    // Extra talen ontdekken via bestaande hoofdstukken,
+    // zodat ze ook op andere toestellen verschijnen.
+    try {
+
+        const { data, error } = await supabaseClient
+            .from("hoofdstukken")
+            .select("taal");
+
+        if (!error && data) {
+
+            let gewijzigd = false;
+
+            data.forEach(rij => {
+
+                const slug = rij.taal;
+
+                if (
+                    slug &&
+                    slug.startsWith("extra-") &&
+                    !extraTalen.some(
+                        t => t.slug === slug
+                    )
+                ) {
+
+                    const info = taalInfo(slug);
+
+                    extraTalen.push({
+                        slug: slug,
+                        naam: info.naam,
+                        spraak: info.spraak1
+                    });
+
+                    gewijzigd = true;
+
+                }
+
+            });
+
+            if (gewijzigd) {
+                localStorage.setItem(
+                    "vocabulaireExtraTalen",
+                    JSON.stringify(extraTalen)
+                );
+            }
+
+        }
+
+    } catch (e) {
+        console.error("Talen laden mislukt:", e);
+    }
+
+    toonTalen();
+
+}
+
+function toonTalen() {
+
+    const grid =
+        document.getElementById("languageGrid");
+
+    if (!grid) {
+        return;
+    }
+
+    grid.innerHTML = "";
+
+    alleTalen().forEach(taal => {
+
+        const button =
+            document.createElement("button");
+
+        button.className = "language-card";
+        button.dataset.language = taal.slug;
+
+        button.innerHTML = `
+            <span class="language-icon">${taal.icoon}</span>
+            <span class="language-name">${escapeHtml(taal.naam)}</span>
+            <span class="language-description">${escapeHtml(taal.omschrijving)}</span>
+        `;
+
+        button.addEventListener("click", function () {
+            openTaal(taal.slug);
+        });
+
+        grid.appendChild(button);
+
+    });
+
+    const addButton =
+        document.createElement("button");
+
+    addButton.className =
+        "language-card language-card-add";
+
+    addButton.innerHTML = `
+        <span class="language-icon">➕</span>
+        <span class="language-name">Taal toevoegen</span>
+        <span class="language-description">Bijvoorbeeld Duits</span>
+    `;
+
+    addButton.addEventListener("click", function () {
+
+        document
+            .getElementById("newLanguageName")
+            .value = "";
+
+        document
+            .getElementById("languageModal")
+            .classList.remove("hidden");
+
+    });
+
+    grid.appendChild(addButton);
+
+}
+
+async function openTaal(slug) {
+
+    huidigeTaal = slug;
+
+    const info = huidigeTaalInfo();
+
+    languageTitle.textContent = info.naam;
+    languageSubtitle.textContent = info.omschrijving;
+
+    toonScherm(languageScreen);
+
+    await laadHoofdstukken();
+
+}
+
+document
+    .getElementById("cancelLanguageButton")
+    .addEventListener("click", function () {
+
+        document
+            .getElementById("languageModal")
+            .classList.add("hidden");
+
+    });
+
+document
+    .getElementById("saveLanguageButton")
+    .addEventListener("click", function () {
+
+        const naam =
+            document
+                .getElementById("newLanguageName")
+                .value
+                .trim();
+
+        const spraak =
+            document
+                .getElementById("newLanguageSpeech")
+                .value;
+
+        if (!naam) {
+            alert("Vul een naam in voor de taal.");
+            return;
+        }
+
+        const naamSlug = naam
+            .toLowerCase()
+            .normalize("NFD")
+            .replace(/[\u0300-\u036f]/g, "")
+            .replace(/[^a-z0-9]+/g, "-")
+            .replace(/^-+|-+$/g, "");
+
+        if (!naamSlug) {
+            alert("Die naam kan niet gebruikt worden.");
+            return;
+        }
+
+        const slug =
+            `extra-${naamSlug}-${spraak.toLowerCase()}`;
+
+        if (
+            alleTalen().some(
+                t =>
+                    t.slug === slug ||
+                    t.naam.toLowerCase() ===
+                        naam.toLowerCase()
+            )
+        ) {
+            alert("Die taal bestaat al.");
+            return;
+        }
+
+        extraTalen.push({
+            slug: slug,
+            naam: naam,
+            spraak: spraak
+        });
+
+        localStorage.setItem(
+            "vocabulaireExtraTalen",
+            JSON.stringify(extraTalen)
+        );
+
+        document
+            .getElementById("languageModal")
+            .classList.add("hidden");
+
+        toonTalen();
+        openTaal(slug);
+
+    });
+
+function werkWoordLabelsBij() {
+
+    const info = huidigeTaalInfo();
+
+    const labels = {
+        dutchWordLabel: info.veld1,
+        translatedWordLabel: info.veld2,
+        bulkDutchLabel: info.veld1,
+        bulkTranslatedLabel: info.veld2
+    };
+
+    Object.entries(labels).forEach(([id, tekst]) => {
+
+        const element = document.getElementById(id);
+
+        if (element) {
+            element.textContent = tekst;
+        }
+
+    });
+
+}
+
+
+
 async function huidigeGebruikerId() {
 
     const {
@@ -130,7 +530,9 @@ logoutButton.addEventListener("click", async function () {
         return;
     }
 
-    await controleerSessie();
+    await toonTalen();
+
+controleerSessie();
 
 });
 
@@ -234,6 +636,8 @@ async function controleerSessie() {
         // Hoofdscherm tonen
         toonScherm(homeScreen);
 
+        await laadTalen();
+
     } else {
 
         // Header verbergen
@@ -258,42 +662,6 @@ async function controleerSessie() {
    TAAL KIEZEN
    ========================= */
 
-document
-    .querySelectorAll(".language-card")
-    .forEach(button => {
-
-        button.addEventListener("click", async function () {
-
-            huidigeTaal =
-                this.dataset.language;
-
-            if (huidigeTaal === "frans") {
-
-                languageTitle.textContent =
-                    "Frans";
-
-                languageSubtitle.textContent =
-                    "Franse woordenschat";
-
-            } else {
-
-                languageTitle.textContent =
-                    "Engels";
-
-                languageSubtitle.textContent =
-                    "Engelse woordenschat";
-
-            }
-
-            toonScherm(languageScreen);
-
-            await laadHoofdstukken();
-
-        });
-
-    });
-
-
 /* =========================
    TERUG NAAR HOME
    ========================= */
@@ -303,6 +671,7 @@ document
     .addEventListener("click", function () {
 
         toonScherm(homeScreen);
+        laadTalen();
 
     });
 
@@ -495,9 +864,7 @@ function openHoofdstuk(hoofdstuk) {
         hoofdstuk.naam;
 
     chapterSubtitle.textContent =
-        huidigeTaal === "frans"
-            ? "Franse woorden"
-            : "Engelse woorden";
+        huidigeTaalInfo().omschrijving;
 
     toonScherm(chapterScreen);
 
@@ -752,7 +1119,7 @@ async function bewerkWoord(woord) {
 
     const nieuwNederlands =
         prompt(
-            "Nederlands:",
+            huidigeTaalInfo().veld1 + ":",
             woord.nederlands
         );
 
@@ -762,7 +1129,7 @@ async function bewerkWoord(woord) {
 
     const nieuwVertaling =
         prompt(
-            "Vertaling:",
+            huidigeTaalInfo().veld2 + ":",
             woord.vertaling
         );
 
@@ -879,6 +1246,8 @@ document
             .getElementById("translatedWord")
             .value = "";
 
+        werkWoordLabelsBij();
+
         wordModal.classList.remove("hidden");
 
     });
@@ -987,13 +1356,13 @@ function voegBulkWoordRegelToe() {
         <input
             type="text"
             class="bulk-dutch-word"
-            placeholder="Nederlands"
+            placeholder="${huidigeTaalInfo().veld1}"
             autocomplete="off">
 
         <input
             type="text"
             class="bulk-translated-word"
-            placeholder="Vertaling"
+            placeholder="${huidigeTaalInfo().veld2}"
             autocomplete="off">
 
         <button
@@ -1042,6 +1411,8 @@ document
 
         // Gewone woord-modal sluiten
         wordModal.classList.add("hidden");
+
+        werkWoordLabelsBij();
 
         // Bulkformulier opnieuw opbouwen
         maakBulkWoordenLeeg();
@@ -1306,9 +1677,7 @@ document
         document
             .getElementById("practiceLanguageLabel")
             .textContent =
-                huidigeTaal === "frans"
-                    ? "Frans"
-                    : "Engels";
+                huidigeTaalInfo().naam;
 
         werkRichtingLabelsBij();
 
@@ -1720,11 +2089,7 @@ let mondelingStatistieken = [];
 let mondelingBezig = false;
 
 function vreemdeTaalNaam() {
-    return huidigeTaal === "frans" ? "Frans" : "Engels";
-}
-
-function vreemdeTaalCode() {
-    return huidigeTaal === "frans" ? "fr-FR" : "en-GB";
+    return huidigeTaalInfo().naam;
 }
 
 function werkRichtingLabelsBij() {
@@ -1737,12 +2102,12 @@ function werkRichtingLabelsBij() {
 
     if (nlVreemd) {
         nlVreemd.textContent =
-            `Nederlands → ${vreemdeTaalNaam()}`;
+            huidigeTaalInfo().richting1;
     }
 
     if (vreemdNl) {
         vreemdNl.textContent =
-            `${vreemdeTaalNaam()} → Nederlands`;
+            huidigeTaalInfo().richting2;
     }
 }
 
@@ -1801,13 +2166,16 @@ function vraagEnAntwoord(woord, index) {
     const richting =
         oefenRichtingen[index] || "nl-vreemd";
 
+    const info = huidigeTaalInfo();
+
     if (richting === "vreemd-nl") {
 
         return {
             vraag: woord.vertaling,
             antwoord: woord.nederlands,
-            antwoordTaalCode: "nl-BE",
-            antwoordTaalNaam: "Nederlands"
+            antwoordTaalCode: info.spraak2,
+            antwoordTaalNaam: info.antwoord2,
+            instructie: info.instructie2
         };
 
     }
@@ -1815,8 +2183,9 @@ function vraagEnAntwoord(woord, index) {
     return {
         vraag: woord.nederlands,
         antwoord: woord.vertaling,
-        antwoordTaalCode: vreemdeTaalCode(),
-        antwoordTaalNaam: vreemdeTaalNaam()
+        antwoordTaalCode: info.spraak1,
+        antwoordTaalNaam: info.antwoord1,
+        instructie: info.instructie1
     };
 
 }
@@ -1949,7 +2318,7 @@ function toonMondelingWoord() {
 
     const {
         vraag,
-        antwoordTaalNaam
+        instructie
     } = vraagEnAntwoord(woord, mondelingIndex);
 
     document
@@ -1960,7 +2329,7 @@ function toonMondelingWoord() {
     document
         .getElementById("oralInstruction")
         .textContent =
-            `Zeg dit hardop in het ${antwoordTaalNaam}:`;
+            instructie;
 
     document
         .getElementById("oralPrompt")
@@ -2189,7 +2558,7 @@ function toonOefenWoorden() {
                     class="practice-word-answer"
                     data-word-id="${woord.id}"
                     autocomplete="off"
-                    placeholder="Vertaling in het ${antwoordTaalNaam}">
+                    placeholder="${antwoordTaalNaam}">
 
                 <div
                     class="practice-word-feedback">
@@ -2331,9 +2700,7 @@ document
 document
     .getElementById("resultLanguageLabel")
     .textContent =
-        huidigeTaal === "frans"
-            ? "Frans"
-            : "Engels";
+        huidigeTaalInfo().naam;
 
 
 document
