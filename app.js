@@ -1310,6 +1310,8 @@ document
                     ? "Frans"
                     : "Engels";
 
+        werkRichtingLabelsBij();
+
         await laadOefenHoofdstukken();
 
     });
@@ -1705,6 +1707,407 @@ function gewogenSelectie(
     return resultaat;
 }
 
+
+/* =========================
+   OEFENMODUS EN RICHTING
+   ========================= */
+
+let gekozenModus = "schrijven";
+let gekozenRichting = "nl-vreemd";
+let oefenRichtingen = [];
+let mondelingIndex = 0;
+let mondelingStatistieken = [];
+let mondelingBezig = false;
+
+function vreemdeTaalNaam() {
+    return huidigeTaal === "frans" ? "Frans" : "Engels";
+}
+
+function vreemdeTaalCode() {
+    return huidigeTaal === "frans" ? "fr-FR" : "en-GB";
+}
+
+function werkRichtingLabelsBij() {
+
+    const nlVreemd =
+        document.getElementById("directionNlForeignLabel");
+
+    const vreemdNl =
+        document.getElementById("directionForeignNlLabel");
+
+    if (nlVreemd) {
+        nlVreemd.textContent =
+            `Nederlands → ${vreemdeTaalNaam()}`;
+    }
+
+    if (vreemdNl) {
+        vreemdNl.textContent =
+            `${vreemdeTaalNaam()} → Nederlands`;
+    }
+}
+
+document
+    .querySelectorAll(".mode-button")
+    .forEach(button => {
+
+        button.addEventListener("click", function () {
+
+            document
+                .querySelectorAll(".mode-button")
+                .forEach(b => b.classList.remove("selected"));
+
+            this.classList.add("selected");
+            gekozenModus = this.dataset.mode;
+
+        });
+
+    });
+
+document
+    .querySelectorAll(".direction-button")
+    .forEach(button => {
+
+        button.addEventListener("click", function () {
+
+            document
+                .querySelectorAll(".direction-button")
+                .forEach(b => b.classList.remove("selected"));
+
+            this.classList.add("selected");
+            gekozenRichting = this.dataset.direction;
+
+        });
+
+    });
+
+function bepaalOefenRichtingen() {
+
+    oefenRichtingen = oefenWoorden.map(() => {
+
+        if (gekozenRichting === "gemengd") {
+            return Math.random() < 0.5
+                ? "nl-vreemd"
+                : "vreemd-nl";
+        }
+
+        return gekozenRichting;
+
+    });
+
+}
+
+function vraagEnAntwoord(woord, index) {
+
+    const richting =
+        oefenRichtingen[index] || "nl-vreemd";
+
+    if (richting === "vreemd-nl") {
+
+        return {
+            vraag: woord.vertaling,
+            antwoord: woord.nederlands,
+            antwoordTaalCode: "nl-BE",
+            antwoordTaalNaam: "Nederlands"
+        };
+
+    }
+
+    return {
+        vraag: woord.nederlands,
+        antwoord: woord.vertaling,
+        antwoordTaalCode: vreemdeTaalCode(),
+        antwoordTaalNaam: vreemdeTaalNaam()
+    };
+
+}
+
+function startOefening() {
+
+    bepaalOefenRichtingen();
+
+    document
+        .getElementById("practiceSetupScreen")
+        .classList.add("hidden");
+
+    document
+        .getElementById("practiceResultScreen")
+        .classList.add("hidden");
+
+    document
+        .getElementById("practiceScreen")
+        .classList.remove("hidden");
+
+    const mondeling = gekozenModus === "mondeling";
+
+    document
+        .getElementById("oralPractice")
+        .classList.toggle("hidden", !mondeling);
+
+    document
+        .getElementById("practiceWordsList")
+        .classList.toggle("hidden", mondeling);
+
+    document
+        .getElementById("checkAllAnswersButton")
+        .classList.toggle("hidden", mondeling);
+
+    if (mondeling) {
+
+        mondelingIndex = 0;
+        mondelingStatistieken = [];
+        toonMondelingWoord();
+
+    } else {
+
+        toonOefenWoorden();
+
+    }
+
+}
+
+/* =========================
+   MONDELING OEFENEN
+   ========================= */
+
+function stopSpraak() {
+
+    if ("speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+    }
+
+}
+
+function spreekUit(tekst, taalCode) {
+
+    const foutElement =
+        document.getElementById("oralSpeechError");
+
+    if (!("speechSynthesis" in window)) {
+
+        foutElement.textContent =
+            "Uitspreken lukt niet op dit toestel, maar je ziet het juiste antwoord hierboven.";
+
+        return;
+
+    }
+
+    foutElement.textContent = "";
+
+    // Spreek alleen het eerste alternatief uit en laat
+    // toevoegingen tussen haakjes weg.
+    const uitTeSpreken = String(tekst)
+        .split("/")[0]
+        .replace(/\([^)]*\)/g, "")
+        .trim();
+
+    stopSpraak();
+
+    const uitspraak =
+        new SpeechSynthesisUtterance(uitTeSpreken);
+
+    uitspraak.lang = taalCode;
+    uitspraak.rate = 0.85;
+
+    const stem = window.speechSynthesis
+        .getVoices()
+        .find(v =>
+            v.lang &&
+            v.lang.toLowerCase().startsWith(
+                taalCode.slice(0, 2).toLowerCase()
+            )
+        );
+
+    if (stem) {
+        uitspraak.voice = stem;
+    }
+
+    uitspraak.onerror = function (event) {
+
+        if (
+            event.error !== "canceled" &&
+            event.error !== "interrupted"
+        ) {
+
+            foutElement.textContent =
+                "Uitspreken lukte niet. Tik nog eens op ‘Opnieuw horen’.";
+
+        }
+
+    };
+
+    window.speechSynthesis.speak(uitspraak);
+
+}
+
+function toonMondelingWoord() {
+
+    const woord = oefenWoorden[mondelingIndex];
+
+    if (!woord) {
+        return;
+    }
+
+    const {
+        vraag,
+        antwoordTaalNaam
+    } = vraagEnAntwoord(woord, mondelingIndex);
+
+    document
+        .getElementById("practiceProgress")
+        .textContent =
+            `Woord ${mondelingIndex + 1} van ${oefenWoorden.length} · mondeling`;
+
+    document
+        .getElementById("oralInstruction")
+        .textContent =
+            `Zeg dit hardop in het ${antwoordTaalNaam}:`;
+
+    document
+        .getElementById("oralPrompt")
+        .textContent = vraag;
+
+    document
+        .getElementById("oralAnswerBox")
+        .classList.add("hidden");
+
+    document
+        .getElementById("oralRevealButton")
+        .classList.remove("hidden");
+
+    document
+        .getElementById("oralSpeechError")
+        .textContent = "";
+
+    document
+        .getElementById("oralCorrectButton")
+        .disabled = false;
+
+    document
+        .getElementById("oralWrongButton")
+        .disabled = false;
+
+    mondelingBezig = false;
+
+}
+
+document
+    .getElementById("oralRevealButton")
+    .addEventListener("click", function () {
+
+        const woord = oefenWoorden[mondelingIndex];
+
+        if (!woord) {
+            return;
+        }
+
+        const {
+            antwoord,
+            antwoordTaalCode
+        } = vraagEnAntwoord(woord, mondelingIndex);
+
+        document
+            .getElementById("oralAnswer")
+            .textContent = antwoord;
+
+        document
+            .getElementById("oralAnswerBox")
+            .classList.remove("hidden");
+
+        this.classList.add("hidden");
+
+        spreekUit(antwoord, antwoordTaalCode);
+
+    });
+
+document
+    .getElementById("oralReplayButton")
+    .addEventListener("click", function () {
+
+        const woord = oefenWoorden[mondelingIndex];
+
+        if (!woord) {
+            return;
+        }
+
+        const {
+            antwoord,
+            antwoordTaalCode
+        } = vraagEnAntwoord(woord, mondelingIndex);
+
+        spreekUit(antwoord, antwoordTaalCode);
+
+    });
+
+async function beoordeelMondeling(juist) {
+
+    if (mondelingBezig) {
+        return;
+    }
+
+    mondelingBezig = true;
+    stopSpraak();
+
+    document
+        .getElementById("oralCorrectButton")
+        .disabled = true;
+
+    document
+        .getElementById("oralWrongButton")
+        .disabled = true;
+
+    const woord = oefenWoorden[mondelingIndex];
+
+    mondelingStatistieken.push({
+        woordId: woord.id,
+        juist: juist,
+        index: mondelingIndex
+    });
+
+    mondelingIndex++;
+
+    if (mondelingIndex >= oefenWoorden.length) {
+
+        await slaAlleWoordStatistiekenOp(
+            mondelingStatistieken
+        );
+
+        const aantalJuist =
+            mondelingStatistieken.filter(
+                stat => stat.juist
+            ).length;
+
+        toonResultaat(
+            aantalJuist,
+            oefenWoorden.length,
+            mondelingStatistieken
+        );
+
+        return;
+
+    }
+
+    toonMondelingWoord();
+
+}
+
+document
+    .getElementById("oralCorrectButton")
+    .addEventListener("click", function () {
+        beoordeelMondeling(true);
+    });
+
+document
+    .getElementById("oralWrongButton")
+    .addEventListener("click", function () {
+        beoordeelMondeling(false);
+    });
+
+if ("speechSynthesis" in window) {
+    // Stemmen alvast laden, zodat de eerste uitspraak
+    // meteen de juiste taal gebruikt.
+    window.speechSynthesis.getVoices();
+}
+
 /* =========================
    OEFENING STARTEN
    ========================= */
@@ -1736,15 +2139,7 @@ document
             return;
         }
 
-        document
-            .getElementById("practiceSetupScreen")
-            .classList.add("hidden");
-
-        document
-            .getElementById("practiceScreen")
-            .classList.remove("hidden");
-
-        toonOefenWoorden();
+        startOefening();
 
     });
 
@@ -1766,6 +2161,11 @@ function toonOefenWoorden() {
     oefenWoorden.forEach(
         (woord, index) => {
 
+            const {
+                vraag,
+                antwoordTaalNaam
+            } = vraagEnAntwoord(woord, index);
+
             const item =
                 document.createElement("div");
 
@@ -1780,7 +2180,7 @@ function toonOefenWoorden() {
 
                 <div class="practice-word-dutch">
                     ${escapeHtml(
-                        woord.nederlands
+                        vraag
                     )}
                 </div>
 
@@ -1789,7 +2189,7 @@ function toonOefenWoorden() {
                     class="practice-word-answer"
                     data-word-id="${woord.id}"
                     autocomplete="off"
-                    placeholder="Vertaling">
+                    placeholder="Vertaling in het ${antwoordTaalNaam}">
 
                 <div
                     class="practice-word-feedback">
@@ -1821,7 +2221,11 @@ document
 
         const statistieken = [];
 
+        let itemIndex = -1;
+
         for (const item of items) {
+
+            itemIndex++;
 
             const input =
                 item.querySelector(
@@ -1849,7 +2253,10 @@ document
                 input.value.trim();
 
             const juistAntwoord =
-                woord.vertaling.trim();
+                vraagEnAntwoord(
+                    woord,
+                    itemIndex
+                ).antwoord.trim();
 
             const isJuist =
                 gegevenAntwoord.toLowerCase() ===
@@ -1865,9 +2272,7 @@ document
             } else {
 
                 feedback.textContent =
-                    `✗ ${escapeHtml(
-                        woord.vertaling
-                    )}`;
+                    `✗ ${juistAntwoord}`;
 
             }
 
@@ -1877,7 +2282,8 @@ document
 
             statistieken.push({
                 woordId: woord.id,
-                juist: isJuist
+                juist: isJuist,
+                index: itemIndex
             });
 
         }
@@ -1900,154 +2306,156 @@ toonResultaat(
     statistieken
 );
 
-        function toonResultaat(
-    aantalJuist,
-    totaal,
-    statistieken
-) {
-
-    const percentage =
-        Math.round(
-            (aantalJuist / totaal) * 100
-        );
-
-    document
-        .getElementById("practiceScreen")
-        .classList.add("hidden");
-
-    document
-        .getElementById("practiceResultScreen")
-        .classList.remove("hidden");
-
-
-    document
-        .getElementById("resultLanguageLabel")
-        .textContent =
-            huidigeTaal === "frans"
-                ? "Frans"
-                : "Engels";
-
-
-    document
-        .getElementById("resultScore")
-        .textContent =
-            `${aantalJuist} van ${totaal} juist`;
-
-
-    document
-        .getElementById("resultPercentage")
-        .textContent =
-            `${percentage}%`;
-
-
-    let boodschap;
-
-    if (percentage === 100) {
-
-        boodschap =
-            "Perfect! 🎉";
-
-    } else if (percentage >= 80) {
-
-        boodschap =
-            "Heel goed! 👍";
-
-    } else if (percentage >= 60) {
-
-        boodschap =
-            "Goed bezig!";
-
-    } else {
-
-        boodschap =
-            "Nog even oefenen. 💪";
-
-    }
-
-
-    document
-        .getElementById("resultMessage")
-        .textContent =
-            boodschap;
-
-
-    const foutenContainer =
-        document.getElementById(
-            "resultMistakes"
-        );
-
-    foutenContainer.innerHTML = "";
-
-
-    // Alleen foute woorden tonen
-    const fouten =
-        statistieken.filter(
-            stat => !stat.juist
-        );
-
-
-    if (fouten.length === 0) {
-
-        return;
-
-    }
-
-
-    const titel =
-        document.createElement("h3");
-
-    titel.textContent =
-        "Deze woorden waren fout:";
-
-    foutenContainer.appendChild(
-        titel
-    );
-
-
-    fouten.forEach(stat => {
-
-        const woord =
-            oefenWoorden.find(
-                w => w.id === stat.woordId
-            );
-
-        if (!woord) {
-            return;
-        }
-
-
-        const item =
-            document.createElement("div");
-
-        item.className =
-            "result-mistake";
-
-        item.innerHTML = `
-
-            <div class="result-mistake-word">
-                ${escapeHtml(
-                    woord.nederlands
-                )}
-            </div>
-
-            <div class="result-mistake-answer">
-                Juiste antwoord:
-                ${escapeHtml(
-                    woord.vertaling
-                )}
-            </div>
-
-        `;
-
-        foutenContainer.appendChild(
-            item
-        );
 
     });
+    function toonResultaat(
+aantalJuist,
+totaal,
+statistieken
+) {
+
+const percentage =
+    Math.round(
+        (aantalJuist / totaal) * 100
+    );
+
+document
+    .getElementById("practiceScreen")
+    .classList.add("hidden");
+
+document
+    .getElementById("practiceResultScreen")
+    .classList.remove("hidden");
+
+
+document
+    .getElementById("resultLanguageLabel")
+    .textContent =
+        huidigeTaal === "frans"
+            ? "Frans"
+            : "Engels";
+
+
+document
+    .getElementById("resultScore")
+    .textContent =
+        `${aantalJuist} van ${totaal} juist`;
+
+
+document
+    .getElementById("resultPercentage")
+    .textContent =
+        `${percentage}%`;
+
+
+let boodschap;
+
+if (percentage === 100) {
+
+    boodschap =
+        "Perfect! 🎉";
+
+} else if (percentage >= 80) {
+
+    boodschap =
+        "Heel goed! 👍";
+
+} else if (percentage >= 60) {
+
+    boodschap =
+        "Goed bezig!";
+
+} else {
+
+    boodschap =
+        "Nog even oefenen. 💪";
 
 }
 
-    });
+
+document
+    .getElementById("resultMessage")
+    .textContent =
+        boodschap;
+
+
+const foutenContainer =
+    document.getElementById(
+        "resultMistakes"
+    );
+
+foutenContainer.innerHTML = "";
+
+
+// Alleen foute woorden tonen
+const fouten =
+    statistieken.filter(
+        stat => !stat.juist
+    );
+
+
+if (fouten.length === 0) {
+
+    return;
+
+}
+
+
+const titel =
+    document.createElement("h3");
+
+titel.textContent =
+    "Deze woorden waren fout:";
+
+foutenContainer.appendChild(
+    titel
+);
+
+
+fouten.forEach(stat => {
+
+    const woord =
+        oefenWoorden.find(
+            w => w.id === stat.woordId
+        );
+
+    if (!woord) {
+        return;
+    }
+
+
+    const item =
+        document.createElement("div");
+
+    item.className =
+        "result-mistake";
+
+    item.innerHTML = `
+
+        <div class="result-mistake-word">
+            ${escapeHtml(
+                woord.nederlands
+            )}
+        </div>
+
+        <div class="result-mistake-answer">
+            Juiste antwoord:
+            ${escapeHtml(
+                woord.vertaling
+            )}
+        </div>
+
+    `;
+
+    foutenContainer.appendChild(
+        item
+    );
+
+});
+
+}
+
+
 document
     .getElementById("retryPracticeButton")
     .addEventListener("click", async function () {
@@ -2068,14 +2476,6 @@ document
         }
 
         document
-            .getElementById("practiceResultScreen")
-            .classList.add("hidden");
-
-        document
-            .getElementById("practiceScreen")
-            .classList.remove("hidden");
-
-        document
             .getElementById("checkAllAnswersButton")
             .disabled = false;
 
@@ -2083,7 +2483,7 @@ document
             .getElementById("practiceResult")
             .textContent = "";
 
-        toonOefenWoorden();
+        startOefening();
 
     });
 
@@ -2296,6 +2696,8 @@ document
     .getElementById("stopPracticeButton")
     .addEventListener("click", function () {
 
+        stopSpraak();
+
         document
             .getElementById("practiceScreen")
             .classList.add("hidden");
@@ -2324,6 +2726,8 @@ document
 document
     .getElementById("stopPracticeButton")
     .addEventListener("click", function () {
+
+        stopSpraak();
 
         document
             .getElementById("practiceScreen")
