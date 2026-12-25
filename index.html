@@ -10,7 +10,7 @@
 
     <title>Vocabulaire</title>
 
-    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="style.css?v=1.1">
 
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
@@ -132,6 +132,8 @@
 
             </div>
 
+            <p class="app-version">Versie 1.1</p>
+
         </main>
 
     </section>
@@ -175,6 +177,61 @@
     Op iPhone kun je meerdere hoofdstukken aantikken.
 </p>
 
+
+            <label>
+                Hoe wil je oefenen?
+            </label>
+
+            <div class="choice-grid choice-grid-2">
+
+                <button
+                    type="button"
+                    class="choice-button mode-button selected"
+                    data-mode="schrijven">
+                    ✍️ Schrijven
+                </button>
+
+                <button
+                    type="button"
+                    class="choice-button mode-button"
+                    data-mode="mondeling">
+                    🗣️ Mondeling
+                </button>
+
+            </div>
+
+            <label>
+                Richting
+            </label>
+
+            <div class="choice-grid choice-grid-3">
+
+                <button
+                    type="button"
+                    class="choice-button direction-button selected"
+                    data-direction="nl-vreemd">
+                    <span id="directionNlForeignLabel">Nederlands → Frans</span>
+                </button>
+
+                <button
+                    type="button"
+                    class="choice-button direction-button"
+                    data-direction="vreemd-nl">
+                    <span id="directionForeignNlLabel">Frans → Nederlands</span>
+                </button>
+
+                <button
+                    type="button"
+                    class="choice-button direction-button"
+                    data-direction="gemengd">
+                    🔀 Gemengd
+                </button>
+
+            </div>
+
+            <p class="field-hint" id="practiceModeHint">
+                Mondeling: zeg het antwoord hardop, tik dan op de knop om het juiste woord te zien en te horen, en kies daarna zelf of je juist of fout was.
+            </p>
 
             <label>
                 Hoeveel procent van de woorden?
@@ -249,6 +306,54 @@
     <main class="content">
 
         <div class="practice-list-card">
+
+            <div id="oralPractice" class="oral-practice hidden">
+
+                <p id="oralInstruction" class="oral-instruction"></p>
+
+                <div id="oralPrompt" class="oral-prompt"></div>
+
+                <button
+                    id="oralRevealButton"
+                    class="primary-button oral-reveal-button">
+                    Ik heb het gezegd — toon en spreek uit 🔊
+                </button>
+
+                <div id="oralAnswerBox" class="oral-answer-box hidden">
+
+                    <p class="oral-answer-label">Juiste antwoord</p>
+
+                    <div id="oralAnswer" class="oral-answer"></div>
+
+                    <button
+                        id="oralReplayButton"
+                        class="secondary-button oral-replay-button">
+                        🔊 Opnieuw horen
+                    </button>
+
+                    <p id="oralSpeechError" class="oral-speech-error"></p>
+
+                    <p class="oral-judge-label">Had je het juist?</p>
+
+                    <div class="oral-judge-grid">
+
+                        <button
+                            id="oralWrongButton"
+                            class="oral-judge-button oral-wrong-button">
+                            ✗ Fout
+                        </button>
+
+                        <button
+                            id="oralCorrectButton"
+                            class="oral-judge-button oral-correct-button">
+                            ✓ Juist
+                        </button>
+
+                    </div>
+
+                </div>
+
+            </div>
 
             <div id="practiceWordsList">
                 <!-- Woorden komen hier -->
@@ -606,7 +711,7 @@
 </div>    
 
 <script src="config.js"></script>
-<script src="app.js"></script>
+<script src="app.js?v=1.1"></script>
 
 </body>
 </html>
